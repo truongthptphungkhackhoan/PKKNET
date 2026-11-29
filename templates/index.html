@@ -3,18 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quản Lý Nề Nếp THPT</title>
+    <title>QLNN - Trường THPT Phùng Khắc Khoan - TT</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.min.js"></script>
 </head>
-<body class="bg-slate-100 min-h-screen font-sans text-slate-800">
+<body class="bg-slate-100 min-h-screen font-sans text-slate-800 flex flex-col">
 
     <!-- MÀN HÌNH ĐĂNG NHẬP -->
-    <div id="login-screen" class="flex items-center justify-center min-h-screen p-4">
+    <div id="login-screen" class="flex-1 flex flex-col items-center justify-center p-4">
         <div class="bg-white p-8 rounded-xl shadow-lg w-full max-w-md border-t-4 border-blue-600">
-            <h1 class="text-2xl font-bold text-center text-blue-700 mb-2">NỀ NẾP THPT</h1>
+            <p class="text-xs font-bold uppercase tracking-wider text-center text-blue-600 mb-1">
+                QLNN của trường THPT Phùng Khắc Khoan -TT
+            </p>
+            <h1 class="text-2xl font-bold text-center text-blue-800 mb-2">HỆ THỐNG QUẢN LÝ NỀ NẾP</h1>
             <p class="text-sm text-center text-slate-500 mb-6">Đăng nhập theo phân quyền công tác</p>
             
             <div class="space-y-4">
@@ -30,27 +33,174 @@
             </div>
             <p id="login-error" class="text-red-500 text-sm mt-3 text-center hidden"></p>
         </div>
+
+        <footer class="mt-6 text-center text-xs text-slate-500">
+            Người thiết kế: <span class="font-semibold text-slate-700">Nguyễn Quốc Thái</span>
+        </footer>
     </div>
 
     <!-- MÀN HÌNH LÀM VIỆC CHÍNH -->
-    <div id="app-screen" class="hidden">
+    <div id="app-screen" class="hidden flex-1 flex flex-col">
         <!-- Navbar -->
-        <header class="bg-blue-700 text-white p-4 shadow-md flex justify-between items-center">
-            <div>
-                <h2 class="font-bold text-lg">QUẢN LÝ NỀ NẾP THPT</h2>
-                <p id="user-info" class="text-xs text-blue-200"></p>
-            </div>
-            <div class="flex items-center gap-2">
-                <!-- Nút hộp thư thông báo (GVCN / Phụ huynh) -->
-                <button id="noti-bell-btn" onclick="scrollToNotifications()" class="hidden relative bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded text-sm font-medium flex items-center gap-1.5">
-                    <span>Thông báo</span>
-                    <span id="noti-unread-badge" class="bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">0</span>
-                </button>
-                <button onclick="logout()" class="bg-blue-800 hover:bg-blue-900 px-3 py-1.5 rounded text-sm">Đăng xuất</button>
+        <header class="bg-blue-700 text-white p-4 shadow-md sticky top-0 z-30">
+            <div class="max-w-5xl mx-auto flex flex-wrap justify-between items-center gap-3">
+                <div>
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        QLNN của trường THPT Phùng Khắc Khoan -TT
+                    </p>
+                    <h2 class="font-bold text-lg leading-tight">HỆ THỐNG QUẢN LÝ NỀ NẾP & ĐIỂM DANH</h2>
+                    <p id="user-info" class="text-xs text-blue-200"></p>
+                </div>
+
+                <div class="flex items-center gap-2 relative">
+                    <!-- Nút hộp thư thông báo (GVCN / Phụ huynh) -->
+                    <button id="noti-bell-btn" onclick="scrollToNotifications()" class="hidden relative bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-1.5">
+                        <span>Thông báo</span>
+                        <span id="noti-unread-badge" class="bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">0</span>
+                    </button>
+
+                    <!-- Nút Tài khoản người dùng -->
+                    <div class="relative">
+                        <button type="button" onclick="toggleAccountMenu(event)" class="bg-blue-800 hover:bg-blue-900 border border-blue-500/50 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-1.5">
+                            <span>Tài khoản</span>
+                            <span class="text-blue-200 text-xs">▾</span>
+                        </button>
+
+                        <div id="account-menu-dropdown" class="hidden absolute right-0 mt-2 w-60 bg-white text-slate-800 rounded-xl shadow-xl border border-slate-200 py-1.5 z-40">
+                            <div class="px-3.5 py-2 border-b bg-slate-50 rounded-t-xl">
+                                <p id="menu-account-name" class="text-xs font-bold text-slate-900 truncate"></p>
+                                <p id="menu-account-meta" class="text-[11px] text-slate-500 truncate"></p>
+                            </div>
+                            <button type="button" onclick="openAccountModal('info')" class="w-full text-left px-3.5 py-2 text-xs hover:bg-blue-50 font-medium flex items-center justify-between">
+                                <span>Thông tin tài khoản</span>
+                                <span class="text-blue-600">→</span>
+                            </button>
+                            <button type="button" onclick="openAccountModal('edit')" class="w-full text-left px-3.5 py-2 text-xs hover:bg-blue-50 font-medium flex items-center justify-between">
+                                <span>Yêu cầu sửa thông tin</span>
+                                <span class="text-amber-600">→</span>
+                            </button>
+                            <button type="button" onclick="openAccountModal('password')" class="w-full text-left px-3.5 py-2 text-xs hover:bg-blue-50 font-medium flex items-center justify-between">
+                                <span>Đổi mật khẩu</span>
+                                <span class="text-indigo-600">→</span>
+                            </button>
+                            <div class="border-t my-1"></div>
+                            <button type="button" onclick="logout()" class="w-full text-left px-3.5 py-2 text-xs text-red-600 hover:bg-red-50 font-semibold">
+                                Đăng xuất
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </header>
 
-        <main class="max-w-5xl mx-auto p-4 space-y-6">
+        <!-- MODAL TÀI KHOẢN NGƯỜI DÙNG: THÔNG TIN / YÊU CẦU SỬA THÔNG TIN / ĐỔI MẬT KHẨU -->
+        <div id="account-modal" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg border border-slate-200 overflow-hidden">
+                <div class="bg-blue-700 text-white px-5 py-3.5 flex justify-between items-center">
+                    <div>
+                        <p class="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">QLNN của trường THPT Phùng Khắc Khoan -TT</p>
+                        <h3 class="font-bold text-base">Tài khoản người dùng</h3>
+                    </div>
+                    <button type="button" onclick="closeAccountModal()" class="text-blue-100 hover:text-white text-lg font-bold px-2">✕</button>
+                </div>
+
+                <!-- 3 Tab trong Modal -->
+                <div class="grid grid-cols-3 border-b bg-slate-50 text-xs font-semibold">
+                    <button type="button" id="tab-acc-info" onclick="switchAccountTab('info')" class="py-2.5 border-b-2 border-blue-600 text-blue-700 bg-white">
+                        Thông tin tài khoản
+                    </button>
+                    <button type="button" id="tab-acc-edit" onclick="switchAccountTab('edit')" class="py-2.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900">
+                        Yêu cầu sửa thông tin
+                    </button>
+                    <button type="button" id="tab-acc-password" onclick="switchAccountTab('password')" class="py-2.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900">
+                        Đổi mật khẩu
+                    </button>
+                </div>
+
+                <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+                    <!-- Tab 1: Thông tin tài khoản -->
+                    <div id="panel-acc-info" class="space-y-3 text-sm">
+                        <div class="p-3.5 rounded-lg bg-slate-50 border space-y-2">
+                            <div class="flex justify-between">
+                                <span class="text-slate-500 text-xs">Tên đăng nhập:</span>
+                                <span id="acc-info-username" class="font-mono font-semibold text-slate-900"></span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-500 text-xs">Họ và tên:</span>
+                                <span id="acc-info-fullname" class="font-semibold text-slate-900"></span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-500 text-xs">Vai trò:</span>
+                                <span id="acc-info-role" class="font-medium text-blue-700"></span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-500 text-xs">Phạm vi (Lớp / Mã HS):</span>
+                                <span id="acc-info-ref" class="font-mono text-slate-800"></span>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-between items-center pt-2 border-t">
+                            <button type="button" onclick="logout()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-xs font-semibold">
+                                Đăng xuất khỏi hệ thống
+                            </button>
+                            <button type="button" onclick="closeAccountModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-4 py-2 rounded-lg text-xs font-medium">
+                                Đóng
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Tab 2: Yêu cầu sửa thông tin -->
+                    <div id="panel-acc-edit" class="space-y-3 hidden">
+                        <p class="text-xs text-slate-500">
+                            Gửi đề nghị chỉnh sửa thông tin cá nhân hoặc phạm vi phụ trách tới Quản trị viên phê duyệt.
+                        </p>
+                        <div>
+                            <label class="block text-xs font-medium mb-1">Họ và tên mới</label>
+                            <input type="text" id="req-edit-fullname" class="w-full border rounded-lg p-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium mb-1">Phạm vi (Tên lớp với GVCN / Mã HS với Phụ huynh)</label>
+                            <input type="text" id="req-edit-ref" class="w-full border rounded-lg p-2 text-sm font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium mb-1">Lý do sửa thông tin</label>
+                            <input type="text" id="req-edit-reason" placeholder="VD: Phân công chủ nhiệm lớp mới / Cập nhật họ tên..." class="w-full border rounded-lg p-2 text-sm">
+                        </div>
+                        <button type="button" onclick="submitProfileEditRequest()" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 rounded-lg text-xs">
+                            Gửi yêu cầu sửa thông tin
+                        </button>
+
+                        <div class="pt-3 border-t">
+                            <p class="text-xs font-semibold text-slate-700 mb-2">Lịch sử yêu cầu đã gửi</p>
+                            <div id="my-edit-requests-list" class="space-y-1.5 text-xs">
+                                <div class="text-slate-400">Chưa có yêu cầu nào</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab 3: Đổi mật khẩu -->
+                    <div id="panel-acc-password" class="space-y-3 hidden">
+                        <div>
+                            <label class="block text-xs font-medium mb-1">Mật khẩu hiện tại</label>
+                            <input type="password" id="cp-old-password" placeholder="Nhập mật khẩu hiện tại..." class="w-full border rounded-lg p-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium mb-1">Mật khẩu mới (tối thiểu 4 ký tự)</label>
+                            <input type="password" id="cp-new-password" placeholder="Nhập mật khẩu mới..." class="w-full border rounded-lg p-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium mb-1">Xác nhận mật khẩu mới</label>
+                            <input type="password" id="cp-confirm-password" placeholder="Nhập lại mật khẩu mới..." class="w-full border rounded-lg p-2 text-sm">
+                        </div>
+                        <button type="button" onclick="submitChangePassword()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg text-xs">
+                            Xác nhận đổi mật khẩu
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <main class="max-w-5xl mx-auto p-4 space-y-6 flex-1 w-full">
 
             <!-- HỘP THƯ THÔNG BÁO DÀNH CHO GVCN & PHỤ HUYNH -->
             <section id="notifications-inbox-section" class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-amber-500 border-slate-200 hidden">
@@ -298,6 +448,26 @@
                     </div>
                 </div>
 
+                <!-- Yêu cầu sửa thông tin tài khoản chờ Admin duyệt -->
+                <div class="p-4 bg-amber-50/60 rounded-lg border border-amber-200 space-y-2.5">
+                    <h4 class="font-semibold text-sm text-amber-900">Yêu cầu sửa thông tin tài khoản từ người dùng</h4>
+                    <div class="overflow-x-auto max-h-60 overflow-y-auto">
+                        <table class="w-full text-xs text-left border-collapse bg-white rounded-lg overflow-hidden">
+                            <thead class="sticky top-0">
+                                <tr class="bg-amber-100 text-amber-900">
+                                    <th class="p-2">Tài khoản</th>
+                                    <th class="p-2">Họ tên (Cũ → Mới)</th>
+                                    <th class="p-2">Phạm vi (Cũ → Mới)</th>
+                                    <th class="p-2">Lý do</th>
+                                    <th class="p-2 text-center">Trạng thái</th>
+                                    <th class="p-2 text-right">Duyệt</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-edit-requests-table" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+
                 <!-- Quản lý thêm / sửa / import Excel tài khoản -->
                 <div class="p-4 bg-slate-50 rounded-lg border space-y-3">
                     <div class="flex flex-wrap justify-between items-start gap-2">
@@ -505,9 +675,24 @@
             </section>
 
         </main>
+
+        <!-- FOOTER CUỐI TRANG -->
+        <footer class="bg-white border-t border-slate-200 py-4 px-4 mt-8">
+            <div class="max-w-5xl mx-auto flex flex-wrap justify-between items-center gap-2 text-xs text-slate-600">
+                <div>
+                    <span class="font-semibold text-blue-800">QLNN của trường THPT Phùng Khắc Khoan -TT</span>
+                    <span class="text-slate-400"> • </span>
+                    <span>Hệ thống quản lý nề nếp & điểm danh</span>
+                </div>
+                <div>
+                    Người thiết kế: <span class="font-semibold text-slate-800">Nguyễn Quốc Thái</span>
+                </div>
+            </div>
+        </footer>
     </div>
 
     <script>
+        const SESSION_STORAGE_KEY = "qlnn_pkk_session_user";
         let currentUser = null;
         let currentStudent = null;
         let html5QrCode = null;
@@ -526,6 +711,254 @@
         let lastCheckedFaceTime = 0;
 
         const FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
+
+        const ROLE_LABELS = {
+            "tovien": "Tổ viên (Cờ đỏ)",
+            "totruong": "Tổ trưởng trực tuần",
+            "gvcn": "Giáo viên chủ nhiệm",
+            "phuhuynh": "Phụ huynh học sinh",
+            "giamhieu": "Ban Giám hiệu",
+            "admin": "Quản trị viên (Admin)"
+        };
+
+        function formatRoleDisplay(user) {
+            if (!user) return "";
+            const base = ROLE_LABELS[user.role] || user.role;
+            if (user.role === "gvcn") return `${base} (Lớp ${user.target_ref || "chưa gắn"})`;
+            if (user.role === "phuhuynh") return `${base} (Mã HS: ${user.target_ref || "chưa gắn"})`;
+            return base;
+        }
+
+        function saveSessionUser(user) {
+            try {
+                localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(user));
+            } catch (_) {}
+        }
+
+        function clearSessionUser() {
+            try {
+                localStorage.removeItem(SESSION_STORAGE_KEY);
+            } catch (_) {}
+        }
+
+        // Khôi phục phiên khi F5 / Refresh
+        window.addEventListener("DOMContentLoaded", async () => {
+            try {
+                const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.username) {
+                        const res = await fetch(`/api/account/me?username=${encodeURIComponent(parsed.username)}`);
+                        if (res.ok) {
+                            const infoData = await res.json();
+                            currentUser = infoData.user || parsed;
+                            saveSessionUser(currentUser);
+                            await setupDashboard();
+                            return;
+                        }
+                    }
+                }
+            } catch (_) {}
+            document.getElementById("login-screen").classList.remove("hidden");
+            document.getElementById("app-screen").classList.add("hidden");
+        });
+
+        // Đóng menu tài khoản khi click ra ngoài
+        document.addEventListener("click", (e) => {
+            const dropdown = document.getElementById("account-menu-dropdown");
+            if (dropdown && !dropdown.classList.contains("hidden")) {
+                if (!e.target.closest("#account-menu-dropdown") && !e.target.closest("button[onclick*='toggleAccountMenu']")) {
+                    dropdown.classList.add("hidden");
+                }
+            }
+        });
+
+        function toggleAccountMenu(event) {
+            if (event) event.stopPropagation();
+            const dropdown = document.getElementById("account-menu-dropdown");
+            if (!dropdown || !currentUser) return;
+            document.getElementById("menu-account-name").innerText = currentUser.full_name || currentUser.username;
+            document.getElementById("menu-account-meta").innerText = `@${currentUser.username} • ${formatRoleDisplay(currentUser)}`;
+            dropdown.classList.toggle("hidden");
+        }
+
+        async function openAccountModal(tab = "info") {
+            const dropdown = document.getElementById("account-menu-dropdown");
+            if (dropdown) dropdown.classList.add("hidden");
+            if (!currentUser) return;
+
+            document.getElementById("account-modal").classList.remove("hidden");
+            await refreshCurrentAccountData();
+            switchAccountTab(tab);
+        }
+
+        function closeAccountModal() {
+            document.getElementById("account-modal").classList.add("hidden");
+        }
+
+        function switchAccountTab(tab) {
+            const tabs = ["info", "edit", "password"];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`tab-acc-${t}`);
+                const panel = document.getElementById(`panel-acc-${t}`);
+                const active = t === tab;
+                if (btn) {
+                    btn.classList.toggle("border-blue-600", active);
+                    btn.classList.toggle("text-blue-700", active);
+                    btn.classList.toggle("bg-white", active);
+                    btn.classList.toggle("border-transparent", !active);
+                    btn.classList.toggle("text-slate-600", !active);
+                }
+                if (panel) {
+                    panel.classList.toggle("hidden", !active);
+                }
+            });
+        }
+
+        async function refreshCurrentAccountData() {
+            if (!currentUser?.username) return;
+            const res = await fetch(`/api/account/me?username=${encodeURIComponent(currentUser.username)}`);
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data.user) {
+                currentUser = { ...currentUser, ...data.user };
+                saveSessionUser(currentUser);
+                document.getElementById("user-info").innerText = `${currentUser.full_name} — Vai trò: ${formatRoleDisplay(currentUser)}`;
+                document.getElementById("acc-info-username").innerText = currentUser.username;
+                document.getElementById("acc-info-fullname").innerText = currentUser.full_name;
+                document.getElementById("acc-info-role").innerText = formatRoleDisplay(currentUser);
+                document.getElementById("acc-info-ref").innerText = currentUser.target_ref || "-";
+
+                if (!document.getElementById("req-edit-fullname").value) {
+                    document.getElementById("req-edit-fullname").value = currentUser.full_name || "";
+                }
+                if (!document.getElementById("req-edit-ref").value) {
+                    document.getElementById("req-edit-ref").value = currentUser.target_ref || "";
+                }
+            }
+
+            const reqListEl = document.getElementById("my-edit-requests-list");
+            const reqs = data.edit_requests || [];
+            if (reqListEl) {
+                if (!reqs.length) {
+                    reqListEl.innerHTML = `<div class="text-slate-400">Chưa có yêu cầu sửa thông tin nào</div>`;
+                } else {
+                    const stBadge = {
+                        pending: `<span class="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">Chờ duyệt</span>`,
+                        approved: `<span class="bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">Đã duyệt</span>`,
+                        rejected: `<span class="bg-rose-100 text-rose-800 px-1.5 py-0.5 rounded">Từ chối</span>`
+                    };
+                    reqListEl.innerHTML = reqs.map(r => `
+                        <div class="p-2 rounded border bg-slate-50 flex justify-between items-center gap-2">
+                            <div>
+                                <div class="font-medium text-slate-800">${r.requested_full_name} ${r.requested_target_ref ? `(${r.requested_target_ref})` : ""}</div>
+                                <div class="text-[11px] text-slate-500">${r.created_at}${r.reason ? ` • ${r.reason}` : ""}</div>
+                            </div>
+                            ${stBadge[r.status] || r.status}
+                        </div>
+                    `).join("");
+                }
+            }
+        }
+
+        async function submitProfileEditRequest() {
+            if (!currentUser) return;
+            const requested_full_name = document.getElementById("req-edit-fullname").value.trim();
+            const requested_target_ref = document.getElementById("req-edit-ref").value.trim();
+            const reason = document.getElementById("req-edit-reason").value.trim();
+            if (!requested_full_name) return alert("Vui lòng nhập Họ và tên mới!");
+
+            const res = await fetch("/api/account/edit-requests", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    username: currentUser.username,
+                    requested_full_name,
+                    requested_target_ref,
+                    reason
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.detail || "Không gửi được yêu cầu");
+            document.getElementById("req-edit-reason").value = "";
+            alert(data.message);
+            await refreshCurrentAccountData();
+            if (currentUser.role === "admin") await loadAdminEditRequests();
+        }
+
+        async function submitChangePassword() {
+            if (!currentUser) return;
+            const old_password = document.getElementById("cp-old-password").value.trim();
+            const new_password = document.getElementById("cp-new-password").value.trim();
+            const confirm_password = document.getElementById("cp-confirm-password").value.trim();
+
+            if (!old_password || !new_password) return alert("Nhập đủ mật khẩu cũ và mật khẩu mới!");
+            if (new_password.length < 4) return alert("Mật khẩu mới cần ít nhất 4 ký tự!");
+            if (new_password !== confirm_password) return alert("Xác nhận mật khẩu mới không khớp!");
+
+            const res = await fetch("/api/account/change-password", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    username: currentUser.username,
+                    old_password,
+                    new_password
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.detail || "Không đổi được mật khẩu");
+
+            document.getElementById("cp-old-password").value = "";
+            document.getElementById("cp-new-password").value = "";
+            document.getElementById("cp-confirm-password").value = "";
+            alert(data.message);
+            closeAccountModal();
+        }
+
+        async function loadAdminEditRequests() {
+            if (currentUser?.role !== "admin") return;
+            const res = await fetch("/api/admin/profile-edit-requests");
+            const rows = await res.json();
+            const tbody = document.getElementById("admin-edit-requests-table");
+            if (!tbody) return;
+
+            if (!rows.length) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-3 text-center text-slate-400">Chưa có yêu cầu sửa thông tin nào</td></tr>`;
+                return;
+            }
+
+            const badgeMap = {
+                pending: `<span class="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">Chờ duyệt</span>`,
+                approved: `<span class="bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">Đã duyệt</span>`,
+                rejected: `<span class="bg-rose-100 text-rose-800 px-1.5 py-0.5 rounded">Từ chối</span>`
+            };
+
+            tbody.innerHTML = rows.map(r => `
+                <tr>
+                    <td class="p-2 font-mono">${r.username}</td>
+                    <td class="p-2">${r.current_full_name} → <b>${r.requested_full_name}</b></td>
+                    <td class="p-2 font-mono">${r.current_target_ref || "-"} → <b>${r.requested_target_ref || "-"}</b></td>
+                    <td class="p-2 text-slate-600">${r.reason || "-"}</td>
+                    <td class="p-2 text-center">${badgeMap[r.status] || r.status}</td>
+                    <td class="p-2 text-right space-x-2">
+                        ${r.status === "pending" ? `
+                            <button onclick="reviewEditRequest(${r.id}, 'approve')" class="text-emerald-700 hover:underline font-semibold">Duyệt</button>
+                            <button onclick="reviewEditRequest(${r.id}, 'reject')" class="text-rose-600 hover:underline font-semibold">Từ chối</button>
+                        ` : `<span class="text-slate-400 text-[11px]">${r.reviewed_at || "Đã xử lý"}</span>`}
+                    </td>
+                </tr>
+            `).join("");
+        }
+
+        async function reviewEditRequest(reqId, action) {
+            const res = await fetch(`/api/admin/profile-edit-requests/${reqId}?action=${action}`, { method: "PUT" });
+            const data = await res.json();
+            if (!res.ok) return alert(data.detail || "Lỗi xử lý yêu cầu");
+            alert(data.message);
+            await loadAdminEditRequests();
+            await loadUsers();
+            await refreshCurrentAccountData();
+        }
 
         async function ensureFaceModelsLoaded() {
             if (faceModelsLoaded) return true;
@@ -996,17 +1429,20 @@
             }
             document.getElementById("login-error").classList.add("hidden");
             currentUser = await res.json();
-            setupDashboard();
+            saveSessionUser(currentUser);
+            await setupDashboard();
         }
 
         function logout() {
             stopScanner();
             stopFaceMatchCamera();
             stopAttendanceCamera();
+            closeAccountModal();
             if (notiPollTimer) {
                 clearInterval(notiPollTimer);
                 notiPollTimer = null;
             }
+            clearSessionUser();
             currentUser = null;
             document.getElementById("app-screen").classList.add("hidden");
             document.getElementById("login-screen").classList.remove("hidden");
@@ -1016,15 +1452,7 @@
             document.getElementById("login-screen").classList.add("hidden");
             document.getElementById("app-screen").classList.remove("hidden");
             
-            const roleNames = {
-                "tovien": "Tổ viên (Cờ đỏ)",
-                "totruong": "Tổ trưởng trực tuần",
-                "gvcn": `Giáo viên chủ nhiệm (Lớp ${currentUser.target_ref || "chưa gắn"})`,
-                "phuhuynh": `Phụ huynh học sinh (Mã HS: ${currentUser.target_ref || "chưa gắn"})`,
-                "giamhieu": "Ban Giám hiệu",
-                "admin": "Quản trị viên (Admin)"
-            };
-            document.getElementById("user-info").innerText = `${currentUser.full_name} — Vai trò: ${roleNames[currentUser.role] || currentUser.role}`;
+            document.getElementById("user-info").innerText = `${currentUser.full_name} — Vai trò: ${formatRoleDisplay(currentUser)}`;
 
             const role = currentUser.role;
             const isRecipient = ["gvcn", "phuhuynh"].includes(role);
@@ -1069,6 +1497,7 @@
             await loadRecords();
             if (role === "admin") {
                 await loadUsers();
+                await loadAdminEditRequests();
             }
         }
 
