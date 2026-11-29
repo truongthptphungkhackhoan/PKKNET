@@ -19,7 +19,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-app = FastAPI(title="Hệ thống Quản lý Nề nếp THPT")
+app = FastAPI(title="QLNN - Trường THPT Phùng Khắc Khoan - TT")
 
 app.add_middleware(
     CORSMiddleware,
@@ -56,6 +56,21 @@ def init_db():
     cols = [r[1] for r in cur.execute("PRAGMA table_info(users)").fetchall()]
     if "target_ref" not in cols:
         cur.execute("ALTER TABLE users ADD COLUMN target_ref TEXT DEFAULT ''")
+
+    # Bảng yêu cầu sửa thông tin tài khoản
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS profile_edit_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT,
+        current_full_name TEXT,
+        current_target_ref TEXT,
+        requested_full_name TEXT,
+        requested_target_ref TEXT,
+        reason TEXT DEFAULT '',
+        status TEXT DEFAULT 'pending', -- 'pending', 'approved', 'rejected'
+        created_at TEXT,
+        reviewed_at TEXT DEFAULT ''
+    )""")
 
     # Bảng học sinh
     cur.execute("""
@@ -103,6 +118,21 @@ def init_db():
         status TEXT DEFAULT 'present', -- 'present', 'late'
         recorded_by TEXT,
         UNIQUE(student_code, attendance_date)
+    )""")
+
+    # Bảng thông báo gửi tới GVCN & Phụ huynh
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS notifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        recipient_username TEXT,
+        recipient_role TEXT,
+        student_code TEXT,
+        class_name TEXT,
+        title TEXT,
+        message TEXT,
+        record_id INTEGER,
+        created_at TEXT,
+        is_read INTEGER DEFAULT 0
     )""")
 
     # Tạo tài khoản mặc định nếu chưa có
@@ -154,10 +184,112 @@ def init_db():
 init_db()
 
 
+def dispatch_violation_notifications(
+    conn: sqlite3.Connection,
+    student_code: str,
+    violation_names: str,
+    total_points: int,
+    recorded_by: str,
+    recorded_at: str,
+    note: str = "",
+    record_id: Optional[int] = None,
+    event_stage: str = "recorded",
+) -> int:
+    st = conn.execute(
+        "SELECT student_code, full_name, class_name FROM students WHERE UPPER(TRIM(student_code)) = UPPER(TRIM(?))",
+        (student_code,),
+    ).fetchone()
+    if not st:
+        return 0
+
+    st_code = st["student_code"]
+    st_name = st["full_name"]
+    cls_name = (st["class_name"] or "").strip()
+
+    gvcn_users = []
+    if cls_name:
+        gvcn_users = conn.execute(
+            "SELECT username, full_name, role FROM users WHERE role='gvcn' AND UPPER(TRIM(target_ref)) = UPPER(TRIM(?))",
+            (cls_name,),
+        ).fetchall()
+
+    ph_users = conn.execute(
+        "SELECT username, full_name, role FROM users WHERE role='phuhuynh' AND UPPER(TRIM(target_ref)) = UPPER(TRIM(?))",
+        (st_code,),
+    ).fetchall()
+
+    recipients = list(gvcn_users) + list(ph_users)
+    if not recipients:
+        return 0
+
+    stage_label = "Đã chốt duyệt" if event_stage == "approved" else "Mới ghi nhận"
+    note_part = f" | Ghi chú: {note.strip()}" if note and note.strip() else ""
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    sent_count = 0
+    for u in recipients:
+        if u["role"] == "gvcn":
+            title = f"[{stage_label}] Vi phạm nề nếp HS lớp {cls_name}: {st_name}"
+            msg = (
+                f"Học sinh {st_name} (Mã: {st_code}, Lớp {cls_name}) vi phạm: {violation_names} "
+                f"(-{total_points} điểm). Thời gian: {recorded_at}. Người ghi: {recorded_by}.{note_part}"
+            )
+        else:
+            title = f"[{stage_label}] Thông báo nề nếp của em {st_name} ({cls_name})"
+            msg = (
+                f"Kính gửi Phụ huynh, em {st_name} (Lớp {cls_name}, Mã: {st_code}) vừa có ghi nhận vi phạm: "
+                f"{violation_names} (-{total_points} điểm) lúc {recorded_at}. Người ghi nhận: {recorded_by}.{note_part}"
+            )
+
+        conn.execute(
+            """
+            INSERT INTO notifications (
+                recipient_username, recipient_role, student_code, class_name,
+                title, message, record_id, created_at, is_read
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+            """,
+            (
+                u["username"],
+                u["role"],
+                st_code,
+                cls_name,
+                title,
+                msg,
+                record_id,
+                now_str,
+            ),
+        )
+        sent_count += 1
+
+    return sent_count
+
+
 # --- API MODELS ---
 class LoginRequest(BaseModel):
     username: str
     password: str
+
+
+class AccountProfileResponse(BaseModel):
+    id: int
+    username: str
+    full_name: str
+    role: str
+    target_ref: str = ""
+
+
+class ChangePasswordRequest(BaseModel):
+    username: str
+    old_password: str
+    new_password: str
+
+
+class ProfileEditRequestCreate(BaseModel):
+    username: str
+    requested_full_name: str
+    requested_target_ref: Optional[str] = ""
+    reason: Optional[str] = ""
 
 
 class RecordViolationRequest(BaseModel):
@@ -198,6 +330,12 @@ class AttendanceCheckInRequest(BaseModel):
     recorded_by: str
 
 
+class ManualNotifyRequest(BaseModel):
+    student_code: str
+    title: Optional[str] = ""
+    message: str
+
+
 def euclidean_distance(v1: List[float], v2: List[float]) -> float:
     if not v1 or not v2 or len(v1) != len(v2):
         return 999.0
@@ -220,13 +358,168 @@ async def serve_ui():
 def login(req: LoginRequest):
     conn = get_db()
     user = conn.execute(
-        "SELECT username, full_name, role, COALESCE(target_ref, '') AS target_ref FROM users WHERE username=? AND password=?",
+        "SELECT id, username, full_name, role, COALESCE(target_ref, '') AS target_ref FROM users WHERE username=? AND password=?",
         (req.username.strip(), req.password.strip()),
     ).fetchone()
     conn.close()
     if not user:
         raise HTTPException(status_code=401, detail="Sai tên đăng nhập hoặc mật khẩu")
     return dict(user)
+
+
+@app.get("/api/account/me")
+def get_account_profile(username: str):
+    uname = (username or "").strip()
+    if not uname:
+        raise HTTPException(status_code=400, detail="Thiếu tên đăng nhập")
+    conn = get_db()
+    user = conn.execute(
+        "SELECT id, username, full_name, role, COALESCE(target_ref, '') AS target_ref FROM users WHERE username=?",
+        (uname,),
+    ).fetchone()
+    reqs = conn.execute(
+        """
+        SELECT * FROM profile_edit_requests
+        WHERE username=?
+        ORDER BY id DESC
+        LIMIT 20
+        """,
+        (uname,),
+    ).fetchall()
+    conn.close()
+    if not user:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản")
+    return {"user": dict(user), "edit_requests": [dict(r) for r in reqs]}
+
+
+@app.post("/api/account/change-password")
+def change_password(req: ChangePasswordRequest):
+    uname = req.username.strip()
+    old_pw = req.old_password.strip()
+    new_pw = req.new_password.strip()
+    if not uname or not old_pw or not new_pw:
+        raise HTTPException(status_code=400, detail="Vui lòng nhập đầy đủ mật khẩu cũ và mật khẩu mới")
+    if len(new_pw) < 4:
+        raise HTTPException(status_code=400, detail="Mật khẩu mới phải có ít nhất 4 ký tự")
+
+    conn = get_db()
+    user = conn.execute(
+        "SELECT id, password FROM users WHERE username=?",
+        (uname,),
+    ).fetchone()
+    if not user:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản")
+    if user["password"] != old_pw:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Mật khẩu hiện tại không chính xác")
+
+    conn.execute(
+        "UPDATE users SET password=? WHERE username=?",
+        (new_pw, uname),
+    )
+    conn.commit()
+    conn.close()
+    return {"message": "Đổi mật khẩu thành công!"}
+
+
+@app.post("/api/account/edit-requests")
+def create_profile_edit_request(req: ProfileEditRequestCreate):
+    uname = req.username.strip()
+    req_name = req.requested_full_name.strip()
+    req_ref = (req.requested_target_ref or "").strip()
+    reason = (req.reason or "").strip()
+    if not uname or not req_name:
+        raise HTTPException(status_code=400, detail="Vui lòng nhập Họ và tên muốn cập nhật")
+
+    conn = get_db()
+    user = conn.execute(
+        "SELECT username, full_name, role, COALESCE(target_ref, '') AS target_ref FROM users WHERE username=?",
+        (uname,),
+    ).fetchone()
+    if not user:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản")
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    cur = conn.cursor()
+    cur.execute(
+        """
+        INSERT INTO profile_edit_requests (
+            username, current_full_name, current_target_ref,
+            requested_full_name, requested_target_ref, reason, status, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+        """,
+        (
+            uname,
+            user["full_name"],
+            user["target_ref"],
+            req_name,
+            req_ref,
+            reason,
+            now_str,
+        ),
+    )
+    new_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+    return {
+        "id": new_id,
+        "message": "Đã gửi yêu cầu sửa thông tin tài khoản tới Admin!",
+    }
+
+
+@app.get("/api/admin/profile-edit-requests")
+def list_profile_edit_requests():
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT r.*, u.role
+        FROM profile_edit_requests r
+        LEFT JOIN users u ON r.username = u.username
+        ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END, r.id DESC
+        """
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+@app.put("/api/admin/profile-edit-requests/{req_id}")
+def review_profile_edit_request(req_id: int, action: str):
+    act = (action or "").strip().lower()
+    if act not in ("approve", "reject"):
+        raise HTTPException(status_code=400, detail="Hành động không hợp lệ")
+
+    conn = get_db()
+    item = conn.execute(
+        "SELECT * FROM profile_edit_requests WHERE id=?", (req_id,)
+    ).fetchone()
+    if not item:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy yêu cầu")
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if act == "approve":
+        conn.execute(
+            "UPDATE users SET full_name=?, target_ref=? WHERE username=?",
+            (item["requested_full_name"], item["requested_target_ref"], item["username"]),
+        )
+        conn.execute(
+            "UPDATE profile_edit_requests SET status='approved', reviewed_at=? WHERE id=?",
+            (now_str, req_id),
+        )
+        msg = "Đã duyệt và cập nhật thông tin tài khoản!"
+    else:
+        conn.execute(
+            "UPDATE profile_edit_requests SET status='rejected', reviewed_at=? WHERE id=?",
+            (now_str, req_id),
+        )
+        msg = "Đã từ chối yêu cầu sửa thông tin."
+
+    conn.commit()
+    conn.close()
+    return {"message": msg}
 
 
 @app.get("/api/classes")
@@ -586,16 +879,35 @@ def create_record(req: RecordViolationRequest):
     total_pts = sum([r["points"] for r in v_rows])
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    conn.execute(
+    cur = conn.cursor()
+    cur.execute(
         """
         INSERT INTO violation_records (student_code, violation_names, total_points, recorded_by, recorded_at, note, status)
         VALUES (?, ?, ?, ?, ?, ?, 'pending')
     """,
         (req.student_code, v_names, total_pts, req.recorded_by, now_str, req.note),
     )
+    new_rec_id = cur.lastrowid
+
+    noti_sent = dispatch_violation_notifications(
+        conn=conn,
+        student_code=req.student_code,
+        violation_names=v_names,
+        total_points=total_pts,
+        recorded_by=req.recorded_by,
+        recorded_at=now_str,
+        note=req.note or "",
+        record_id=new_rec_id,
+        event_stage="recorded",
+    )
+
     conn.commit()
     conn.close()
-    return {"message": "Đã ghi nhận vi phạm thành công!"}
+    extra = f" (Đã gửi {noti_sent} thông báo tới GVCN/Phụ huynh)" if noti_sent > 0 else ""
+    return {
+        "message": f"Đã ghi nhận vi phạm thành công!{extra}",
+        "notifications_sent": noti_sent,
+    }
 
 
 @app.get("/api/records")
@@ -631,12 +943,177 @@ def list_records(role: Optional[str] = None, target_ref: Optional[str] = None):
 @app.put("/api/records/{record_id}/status")
 def update_status(record_id: int, status: str):
     conn = get_db()
+    rec = conn.execute(
+        "SELECT * FROM violation_records WHERE id=?", (record_id,)
+    ).fetchone()
+    if not rec:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi vi phạm")
+
     conn.execute(
         "UPDATE violation_records SET status=? WHERE id=?", (status, record_id)
     )
+
+    noti_sent = 0
+    if status == "approved":
+        noti_sent = dispatch_violation_notifications(
+            conn=conn,
+            student_code=rec["student_code"],
+            violation_names=rec["violation_names"],
+            total_points=rec["total_points"],
+            recorded_by=rec["recorded_by"],
+            recorded_at=rec["recorded_at"],
+            note=rec["note"] or "",
+            record_id=record_id,
+            event_stage="approved",
+        )
+
     conn.commit()
     conn.close()
-    return {"message": "Đã cập nhật trạng thái"}
+    extra = f" & gửi {noti_sent} thông báo tới GVCN/Phụ huynh" if noti_sent > 0 else ""
+    return {
+        "message": f"Đã cập nhật trạng thái{extra}",
+        "notifications_sent": noti_sent,
+    }
+
+
+# --- API THÔNG BÁO CHO GVCN & PHỤ HUYNH ---
+@app.post("/api/records/{record_id}/notify")
+def resend_record_notification(record_id: int):
+    conn = get_db()
+    rec = conn.execute(
+        "SELECT * FROM violation_records WHERE id=?", (record_id,)
+    ).fetchone()
+    if not rec:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi vi phạm")
+
+    stage = "approved" if rec["status"] == "approved" else "recorded"
+    sent = dispatch_violation_notifications(
+        conn=conn,
+        student_code=rec["student_code"],
+        violation_names=rec["violation_names"],
+        total_points=rec["total_points"],
+        recorded_by=rec["recorded_by"],
+        recorded_at=rec["recorded_at"],
+        note=rec["note"] or "",
+        record_id=record_id,
+        event_stage=stage,
+    )
+    conn.commit()
+    conn.close()
+
+    if sent == 0:
+        return {
+            "sent": 0,
+            "message": "Chưa có tài khoản GVCN của lớp hoặc tài khoản Phụ huynh gắn với mã học sinh này.",
+        }
+    return {
+        "sent": sent,
+        "message": f"Đã gửi {sent} thông báo tới tài khoản GVCN / Phụ huynh của học sinh!",
+    }
+
+
+@app.post("/api/notifications/send")
+def send_manual_notification(req: ManualNotifyRequest):
+    code = req.student_code.strip()
+    body_msg = req.message.strip()
+    if not code or not body_msg:
+        raise HTTPException(status_code=400, detail="Cần chọn học sinh và nhập nội dung thông báo")
+
+    conn = get_db()
+    st = conn.execute(
+        "SELECT student_code, full_name, class_name FROM students WHERE UPPER(TRIM(student_code)) = UPPER(TRIM(?))",
+        (code,),
+    ).fetchone()
+    if not st:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy học sinh")
+
+    st_code = st["student_code"]
+    st_name = st["full_name"]
+    cls_name = (st["class_name"] or "").strip()
+
+    gvcn_users = conn.execute(
+        "SELECT username, role FROM users WHERE role='gvcn' AND UPPER(TRIM(target_ref)) = UPPER(TRIM(?))",
+        (cls_name,),
+    ).fetchall() if cls_name else []
+    ph_users = conn.execute(
+        "SELECT username, role FROM users WHERE role='phuhuynh' AND UPPER(TRIM(target_ref)) = UPPER(TRIM(?))",
+        (st_code,),
+    ).fetchall()
+
+    recipients = list(gvcn_users) + list(ph_users)
+    if not recipients:
+        conn.close()
+        return {
+            "sent": 0,
+            "message": "Chưa tìm thấy tài khoản GVCN hoặc Phụ huynh của học sinh này để gửi.",
+        }
+
+    custom_title = req.title.strip() if req.title and req.title.strip() else f"Thông báo nề nếp: {st_name} ({cls_name})"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    for u in recipients:
+        conn.execute(
+            """
+            INSERT INTO notifications (
+                recipient_username, recipient_role, student_code, class_name,
+                title, message, record_id, created_at, is_read
+            )
+            VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 0)
+            """,
+            (u["username"], u["role"], st_code, cls_name, custom_title, body_msg, now_str),
+        )
+    conn.commit()
+    conn.close()
+    return {
+        "sent": len(recipients),
+        "message": f"Đã gửi {len(recipients)} thông báo tới GVCN / Phụ huynh của em {st_name}!",
+    }
+
+
+@app.get("/api/notifications")
+def get_user_notifications(username: str):
+    uname = username.strip()
+    if not uname:
+        return {"unread_count": 0, "items": []}
+
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT * FROM notifications
+        WHERE recipient_username = ?
+        ORDER BY id DESC
+        LIMIT 100
+        """,
+        (uname,),
+    ).fetchall()
+    conn.close()
+
+    items = [dict(r) for r in rows]
+    unread = sum(1 for x in items if x["is_read"] == 0)
+    return {"unread_count": unread, "items": items}
+
+
+@app.put("/api/notifications/{noti_id}/read")
+def mark_notification_read(noti_id: int):
+    conn = get_db()
+    conn.execute("UPDATE notifications SET is_read = 1 WHERE id = ?", (noti_id,))
+    conn.commit()
+    conn.close()
+    return {"message": "Đã đánh dấu đã đọc"}
+
+
+@app.put("/api/notifications/read-all")
+def mark_all_notifications_read(username: str):
+    conn = get_db()
+    conn.execute(
+        "UPDATE notifications SET is_read = 1 WHERE recipient_username = ?",
+        (username.strip(),),
+    )
+    conn.commit()
+    conn.close()
+    return {"message": "Đã đánh dấu tất cả là đã đọc"}
 
 
 @app.post("/api/admin/import-students")
