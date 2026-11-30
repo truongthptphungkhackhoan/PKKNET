@@ -300,7 +300,7 @@
 
                         <input type="text" id="record-note" placeholder="Ghi chú thêm (nếu có)..." class="w-full border rounded-lg p-2 text-sm mt-3">
                         
-                        <button id="violation-form-box" onclick="submitRecord()" class="w-full mt-4 bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-lg shadow transition-all duration-300">
+                        <button id="violation-form-box" onclick="submitRecord(); window.scrollTo({ top: 0, behavior: 'smooth' })" class="w-full mt-4 bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-lg shadow transition-all duration-300">
                             GHI NHẬN VI PHẠM & GỬI THÔNG BÁO
                         </button>
                     </div>
@@ -322,7 +322,7 @@
                         <select id="att-class-filter" onchange="loadAttendanceList()" class="border rounded-lg p-1.5 bg-white">
                             <option value="">Tất cả các lớp</option>
                         </select>
-                        <button onclick="exportAttendanceExcel(); window.scrollTo({ top: 0, behavior: 'smooth' })" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-medium">
+                        <button onclick="exportAttendanceExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-medium">
                             Xuất Excel điểm danh
                         </button>
                     </div>
