@@ -322,7 +322,7 @@
                         <select id="att-class-filter" onchange="loadAttendanceList()" class="border rounded-lg p-1.5 bg-white">
                             <option value="">Tất cả các lớp</option>
                         </select>
-                        <button onclick="exportAttendanceExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-medium">
+                        <button onclick="exportAttendanceExcel(); window.scrollTo({ top: 0, behavior: 'smooth' })" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-medium">
                             Xuất Excel điểm danh
                         </button>
                     </div>
