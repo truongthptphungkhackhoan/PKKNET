@@ -1717,22 +1717,22 @@
                     return;
                 }
 
-                // Xem danh sách cam để biết cam sau nằm ở index nào
-                alert(devices.map((d, idx) => `${idx}: ${d.label || "(không có tên)"}`).join("\n"));
+                // Lọc các camera sau (facing back); nếu nhiều cam sau thì ưu tiên cam cuối danh sách
+                const backCams = devices.filter(d => /facing\s*back|back|rear|environment/i.test(d.label));
+                const targetCam = backCams.length
+                    ? backCams[backCams.length - 1]
+                    : devices[devices.length - 1];
 
-                // Thử chọn cam khác cam 0 (thường cam 0 là cam trước trên một số máy/trình duyệt)
-                const targetCam = devices.length > 1 ? devices[1] : devices[0];
-
-                if (html5QrCode) {
-                    html5QrCode.stop().catch(() => {}).finally(() => {
-                        html5QrCode = new Html5Qrcode("reader");
-                        html5QrCode.start(targetCam.id, config, onSuccess)
-                            .catch(err => alert("Lỗi mở cam: " + err));
-                    });
-                } else {
+                const openCam = () => {
                     html5QrCode = new Html5Qrcode("reader");
                     html5QrCode.start(targetCam.id, config, onSuccess)
                         .catch(err => alert("Lỗi mở cam: " + err));
+                };
+
+                if (html5QrCode) {
+                    html5QrCode.stop().catch(() => {}).finally(openCam);
+                } else {
+                    openCam();
                 }
             }).catch(err => alert("Không lấy được danh sách camera: " + err));
         }
