@@ -1706,14 +1706,23 @@
 
         function startScanner() {
             html5QrCode = new Html5Qrcode("reader");
-            html5QrCode.start(
-                { facingMode: { exact: "environment" } },
-                { fps: 10, qrbox: { width: 220, height: 220 } },
-                (decodedText) => {
-                    lookupStudent(decodedText);
-                    if (navigator.vibrate) navigator.vibrate(150);
+            const config = { fps: 10, qrbox: { width: 220, height: 220 } };
+            const onSuccess = (decodedText) => {
+                lookupStudent(decodedText);
+                if (navigator.vibrate) navigator.vibrate(150);
+            };
+
+            Html5Qrcode.getCameras().then(devices => {
+                if (devices && devices.length) {
+                    // Tìm camera sau theo label; nếu không rõ label thì ưu tiên cam cuối cùng (thường là cam sau)
+                    const backCam =
+                        devices.find(d => /back|rear|environment/i.test(d.label)) ||
+                        devices[devices.length - 1];
+
+                    html5QrCode.start(backCam.id, config, onSuccess)
+                        .catch(err => alert("Không thể mở camera: " + err));
                 }
-            ).catch(err => alert("Không thể mở camera (Cần chạy trên HTTPS hoặc localhost): " + err));
+            }).catch(err => alert("Không lấy được danh sách camera (Cần HTTPS hoặc localhost): " + err));
         }
 
         function stopScanner() {
